@@ -16,6 +16,12 @@
 #include "soundio/sounddevicenotfound.h"
 #include "soundio/sounddeviceportaudio.h"
 #include "soundio/soundmanagerutil.h"
+
+#ifdef __unix__
+// sndio is available on OpenBSD and FreeBSD
+#include "soundio/sounddevicesndio.h"
+#define MIXXX_HAVE_SNDIO
+#endif
 #include "util/cmdlineargs.h"
 #include "util/compatibility/qatomic.h"
 #include "util/defs.h"
@@ -138,9 +144,21 @@ QList<QString> SoundManager::getHostAPIList() const {
     for (PaHostApiIndex i = 0; i < Pa_GetHostApiCount(); i++) {
         const PaHostApiInfo* api = Pa_GetHostApiInfo(i);
         if (api && QString(api->name) != "skeleton implementation") {
+#ifdef MIXXX_HAVE_SNDIO
+            // Skip PortAudio's sndio backend when native sndio is available
+            // to avoid duplicate "sndio" entries in the API list
+            if (QString(api->name) == "sndio") {
+                continue;
+            }
+#endif
             apiList.push_back(api->name);
         }
     }
+
+#ifdef MIXXX_HAVE_SNDIO
+    // Add sndio if available on this platform
+    apiList.push_back(MIXXX_SNDIO_STRING);
+#endif
 
     return apiList;
 }
@@ -237,6 +255,9 @@ QList<mixxx::audio::SampleRate> SoundManager::getSampleRates() const {
 void SoundManager::queryDevices() {
     //qDebug() << "SoundManager::queryDevices()";
     queryDevicesPortaudio();
+#ifdef MIXXX_HAVE_SNDIO
+    queryDevicesSndio();
+#endif
     queryDevicesMixxx();
 
     // now tell the prefs that we updated the device list -- bkgood
@@ -315,6 +336,86 @@ void SoundManager::queryDevicesPortaudio() {
     }
 }
 
+#ifdef MIXXX_HAVE_SNDIO
+void SoundManager::queryDevicesSndio() {
+    qDebug() << "SoundManager::queryDevicesSndio()";
+
+    // First, add a default sndio device that uses SIO_DEVANY
+    // This provides a "default" option similar to PortAudio
+    QString defaultDeviceName = "default";
+    struct sio_hdl* testDefaultHandle = sio_open(SIO_DEVANY, SIO_PLAY, 1);
+    if (testDefaultHandle) {
+        qDebug() << "Found sndio default device";
+        sio_close(testDefaultHandle);
+        
+        // Create default SoundDeviceSndio object with index -1 to indicate default
+        auto defaultDevice = SoundDevicePointer(new SoundDeviceSndio(
+                m_pConfig, this, defaultDeviceName, -1));
+        m_devices.push_back(defaultDevice);
+    }
+
+    // Try to enumerate sndio devices by attempting to open them
+    // sndio devices are typically named snd/0, snd/1, snd/2, etc.
+    // We'll probe each one to see if it exists and what its capabilities are
+    const int maxSndioDevices = 8; // Reasonable limit for device enumeration
+
+    for (int i = 0; i < maxSndioDevices; i++) {
+        QString deviceName = QString("snd/%1").arg(i);
+        
+        // Try to open device in non-blocking mode for probing
+        struct sio_hdl* testHandle = sio_open(
+            deviceName.toLocal8Bit().constData(), 
+            SIO_PLAY | SIO_REC, 
+            1  // non-blocking
+        );
+        
+        if (testHandle) {
+            qDebug() << "Found sndio device:" << deviceName;
+            
+            // Get device capabilities
+            struct sio_cap cap;
+            if (sio_getcap(testHandle, &cap)) {
+                // Device supports capability enumeration - use it to determine channels
+                // For now, we'll assume reasonable defaults and let the device negotiate
+                int maxOutputChannels = 2; // Assume stereo output
+                int maxInputChannels = 2;  // Assume stereo input
+                
+                // Look through the capabilities to find max channels
+                for (unsigned int j = 0; j < cap.nconf && j < SIO_NCONF; j++) {
+                    // Check playback channels
+                    for (int k = 0; k < SIO_NCHAN; k++) {
+                        if (cap.pchan[k] > 0 && (int)cap.pchan[k] > maxOutputChannels) {
+                            maxOutputChannels = cap.pchan[k];
+                        }
+                        if (cap.rchan[k] > 0 && (int)cap.rchan[k] > maxInputChannels) {
+                            maxInputChannels = cap.rchan[k];
+                        }
+                    }
+                }
+                
+                qDebug() << "  Max output channels:" << maxOutputChannels;
+                qDebug() << "  Max input channels:" << maxInputChannels;
+            } else {
+                qDebug() << "  Using default channel configuration";
+            }
+            
+            // Close test handle
+            sio_close(testHandle);
+            
+            // Create SoundDeviceSndio object
+            auto currentDevice = SoundDevicePointer(new SoundDeviceSndio(
+                    m_pConfig, this, deviceName, i));
+            m_devices.push_back(currentDevice);
+        } else {
+            // No more devices found - sndio devices are typically numbered consecutively
+            break;
+        }
+    }
+    
+    qDebug() << "SoundManager::queryDevicesSndio() finished";
+}
+#endif
+
 void SoundManager::queryDevicesMixxx() {
     auto currentDevice = SoundDevicePointer(new SoundDeviceNetwork(
             m_pConfig, this, m_pNetworkStream));
@@ -360,12 +461,22 @@ SoundDeviceStatus SoundManager::setupDevices() {
     // load with all configured devices.
     // all found devices are removed below
     QSet<SoundDeviceId> devicesNotFound = m_config.getDevices();
+    
+    qDebug() << "SNDIO_DEBUG: devicesNotFound count:" << devicesNotFound.size();
+    for (const auto& deviceId : devicesNotFound) {
+        qDebug() << "SNDIO_DEBUG: Looking for configured device:" << deviceId.name 
+                 << "sndioDeviceIndex:" << deviceId.sndioDeviceIndex;
+    }
 
     // pair is isInput, isOutput
     QVector<DeviceMode> toOpen;
     bool haveOutput = false;
     // loop over all available devices
+    qDebug() << "SNDIO_DEBUG: Available devices count:" << m_devices.size();
     for (const auto& pDevice : std::as_const(m_devices)) {
+        qDebug() << "SNDIO_DEBUG: Checking device:" << pDevice->getDeviceId().name 
+                 << "hostAPI:" << pDevice->getHostAPI()
+                 << "sndioDeviceIndex:" << pDevice->getDeviceId().sndioDeviceIndex;
         DeviceMode mode = {pDevice, false, false};
         pDevice->clearInputs();
         pDevice->clearOutputs();
@@ -447,14 +558,20 @@ SoundDeviceStatus SoundManager::setupDevices() {
         }
 
         if (mode.isInput || mode.isOutput) {
+            qDebug() << "SNDIO_DEBUG: Device" << pDevice->getDeviceId().name << "has inputs/outputs - adding to toOpen queue";
             pDevice->setSampleRate(m_config.getSampleRate());
             pDevice->setConfigFramesPerBuffer(m_config.getFramesPerBuffer());
             toOpen.append(mode);
+        } else {
+            qDebug() << "SNDIO_DEBUG: Device" << pDevice->getDeviceId().name << "has no inputs or outputs - SKIPPING";
         }
     }
 
+    qDebug() << "SNDIO_DEBUG: toOpen queue has" << toOpen.size() << "devices";
     for (const auto& mode: toOpen) {
         SoundDevicePointer pDevice = mode.pDevice;
+        qDebug() << "SNDIO_DEBUG: About to open device:" << pDevice->getDeviceId().name 
+                 << "isInput:" << mode.isInput << "isOutput:" << mode.isOutput;
         m_pErrorDevice = pDevice;
 
         // If we have not yet set a clock source then we use the first
@@ -472,10 +589,14 @@ SoundDeviceStatus SoundManager::setupDevices() {
         if (CmdlineArgs::Instance().getSafeMode() && syncBuffers == 0) {
             syncBuffers = 2;
         }
+        qDebug() << "SNDIO_DEBUG: Calling pDevice->open() for:" << pDevice->getDeviceId().name;
         status = pDevice->open(pNewMainClockRef == pDevice, syncBuffers);
+        qDebug() << "SNDIO_DEBUG: pDevice->open() returned status:" << static_cast<int>(status);
         if (status != SoundDeviceStatus::Ok) {
+            qDebug() << "SNDIO_DEBUG: Device open FAILED for:" << pDevice->getDeviceId().name;
             goto closeAndError;
         }
+        qDebug() << "SNDIO_DEBUG: Device opened successfully:" << pDevice->getDeviceId().name;
         devicesNotFound.remove(pDevice->getDeviceId());
         if (mode.isOutput) {
             ++outputDevicesOpened;

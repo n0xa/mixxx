@@ -29,6 +29,7 @@ const QString xmlElementSoundDevice = "SoundDevice";
 const QString xmlAttributeDeviceName = "name";
 const QString xmlAttributeAlsaHwDevice = "alsaHwDevice";
 const QString xmlAttributePortAudioIndex = "portAudioIndex";
+const QString xmlAttributeSndioDeviceIndex = "sndioDeviceIndex";
 
 const QString xmlElementOutput = "output";
 const QString xmlElementInput = "input";
@@ -108,6 +109,7 @@ bool SoundManagerConfig::readFromDisk() {
         } else {
             deviceIdFromFile.alsaHwDevice = devElement.attribute(xmlAttributeAlsaHwDevice);
             deviceIdFromFile.portAudioIndex = devElement.attribute(xmlAttributePortAudioIndex).toInt();
+            deviceIdFromFile.sndioDeviceIndex = devElement.attribute(xmlAttributeSndioDeviceIndex).toInt();
         }
 
         int devicesMatchingByName = 0;
@@ -134,6 +136,7 @@ bool SoundManagerConfig::readFromDisk() {
                 if (hardwareDeviceId.name == deviceIdFromFile.name) {
                     deviceIdFromFile.alsaHwDevice = hardwareDeviceId.alsaHwDevice;
                     deviceIdFromFile.portAudioIndex = hardwareDeviceId.portAudioIndex;
+                    deviceIdFromFile.sndioDeviceIndex = hardwareDeviceId.sndioDeviceIndex;
                 }
             }
         } else {
@@ -153,6 +156,7 @@ bool SoundManagerConfig::readFromDisk() {
                     if (hardwareDeviceId.name == deviceIdFromFile.name
                             && hardwareDeviceId.alsaHwDevice == deviceIdFromFile.alsaHwDevice) {
                         deviceIdFromFile.portAudioIndex = hardwareDeviceId.portAudioIndex;
+                        deviceIdFromFile.sndioDeviceIndex = hardwareDeviceId.sndioDeviceIndex;
                         break;
                     }
                 }
@@ -166,6 +170,7 @@ bool SoundManagerConfig::readFromDisk() {
                             soundDevice->getNumInputChannels() >=
                                     inElements.count()) {
                         deviceIdFromFile.portAudioIndex = hardwareDeviceId.portAudioIndex;
+                        deviceIdFromFile.sndioDeviceIndex = hardwareDeviceId.sndioDeviceIndex;
                         break;
                     }
                 }
@@ -237,6 +242,7 @@ bool SoundManagerConfig::writeToDisk() const {
         QDomElement devElement(doc.createElement(xmlElementSoundDevice));
         devElement.setAttribute(xmlAttributeDeviceName, deviceId.name);
         devElement.setAttribute(xmlAttributePortAudioIndex, deviceId.portAudioIndex);
+        devElement.setAttribute(xmlAttributeSndioDeviceIndex, deviceId.sndioDeviceIndex);
         if (m_api == MIXXX_PORTAUDIO_ALSA_STRING) {
             devElement.setAttribute(xmlAttributeAlsaHwDevice, deviceId.alsaHwDevice);
         }

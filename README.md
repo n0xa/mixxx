@@ -10,6 +10,48 @@
 [Mixxx] is Free DJ software that gives you everything you need to perform live
 DJ mixes. Mixxx works on GNU/Linux, Windows, and macOS.
 
+## OpenBSD
+
+This fork was created to try to get Mixxx working natively on OpenBSD with full support for multiple audio devices.
+
+### Build notes for OpenBSD
+
+#### Packages Required
+BUILD_DEPENDS= devel/microsoft-gsl \
+               devel/protobuf \
+               devel/cmake \
+               devel/gmake \
+               devel/gcc
+               
+LIB_DEPENDS=   audio/chromaprint \
+               audio/portaudio-svn \
+               audio/portmidi \
+               audio/rubberband \
+               audio/soundtouch \
+               audio/taglib \
+               audio/flac \
+               audio/libmad \
+               audio/libogg \
+               audio/libvorbis \
+               audio/libsndfile \
+               audio/libid3tag \
+               audio/wavpack \
+               math/fftw3 \
+               sysutils/upower \
+               x11/qt6/qtbase \
+               x11/qt6/qtdeclarative \
+               x11/qt6/qtmultimedia \
+               x11/qt6/qt5compat \
+               x11/qtkeychain,qt6
+
+
+#### Building
+```
+rm -Rf build && mkdir build && cd build
+cmake -DBUILD_BENCH=OFF -DHID=OFF -DKEYFINDER=OFF -DSNDIO=ON ..
+gmake -j2
+```
+
 ## Quick Start
 
 To get started with Mixxx:

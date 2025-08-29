@@ -28,6 +28,7 @@ class ControlObject;
 // (https://github.com/PortAudio/portaudio/pull/881), we may have to update this
 #define MIXXX_PORTAUDIO_IOSAUDIO_STRING "iOS Audio"
 #define MIXXX_PORTAUDIO_COREAUDIO_STRING "Core Audio"
+#define MIXXX_SNDIO_STRING "sndio"
 
 #define SOUNDMANAGER_DISCONNECTED 0
 #define SOUNDMANAGER_CONNECTING 1
@@ -50,6 +51,7 @@ class SoundManager : public QObject {
     void clearAndQueryDevices();
     void queryDevices();
     void queryDevicesPortaudio();
+    void queryDevicesSndio();
     void queryDevicesMixxx();
 
     // Opens all the devices chosen by the user in the preferences dialog, and

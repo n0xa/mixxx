@@ -359,9 +359,19 @@ void AudioInput::setType(AudioPathType type) {
 }
 
 QString SoundDeviceId::debugName() const {
-    if (alsaHwDevice.isEmpty()) {
-        return name + QStringLiteral(", ") + QString::number(portAudioIndex);
-    } else {
-        return name + QStringLiteral(", ") + alsaHwDevice + QStringLiteral(", ") + QString::number(portAudioIndex);
+    QString result = name;
+    
+    if (!alsaHwDevice.isEmpty()) {
+        result += QStringLiteral(", ") + alsaHwDevice;
     }
+    
+    if (portAudioIndex >= 0) {
+        result += QStringLiteral(", PA:") + QString::number(portAudioIndex);
+    }
+    
+    if (sndioDeviceIndex >= 0) {
+        result += QStringLiteral(", sndio:") + QString::number(sndioDeviceIndex);
+    }
+    
+    return result;
 }

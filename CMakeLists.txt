@@ -1497,6 +1497,7 @@ add_library(
   src/soundio/sounddevice.cpp
   src/soundio/sounddevicenetwork.cpp
   src/soundio/sounddeviceportaudio.cpp
+  src/soundio/sounddevicesndio.cpp
   src/soundio/soundmanager.cpp
   src/soundio/soundmanagerconfig.cpp
   src/soundio/soundmanagerutil.cpp
@@ -3021,6 +3022,7 @@ if(ENGINEPRIME)
         -DCMAKE_SYSTEM_PROCESSOR=${CMAKE_SYSTEM_PROCESSOR}
         -DCMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME}
         -DSYSTEM_SQLITE=${DJINTEROP_SYSTEM_SQLITE}
+        -DCMAKE_MAKE_PROGRAM=/usr/local/bin/gmake
       BUILD_COMMAND ${CMAKE_COMMAND} --build . --target DjInterop
       BUILD_BYPRODUCTS <INSTALL_DIR>/${DJINTEROP_LIBRARY}
       EXCLUDE_FROM_ALL TRUE
@@ -3360,6 +3362,14 @@ target_link_libraries(
 # PortAudio
 find_package(PortAudio REQUIRED)
 target_link_libraries(mixxx-lib PUBLIC PortAudio::PortAudio)
+
+# Sndio (OpenBSD native audio)
+option(SNDIO "Enable sndio audio backend" OFF)
+if(SNDIO)
+  find_package(Sndio REQUIRED)
+  target_link_libraries(mixxx-lib PRIVATE Sndio::Sndio)
+  target_compile_definitions(mixxx-lib PUBLIC __SNDIO__)
+endif()
 
 # PortAudio Ring Buffer
 add_library(

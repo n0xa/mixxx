@@ -263,11 +263,13 @@ class SoundDeviceId final {
     /// or using a non-hw ALSA device such as "default" or "pulse".
     QString alsaHwDevice;
     int portAudioIndex;
+    /// sndio device index (e.g., 0 for snd/0, 1 for snd/1)
+    int sndioDeviceIndex;
 
     QString debugName() const;
 
     SoundDeviceId()
-       : portAudioIndex(-1) {}
+       : portAudioIndex(-1), sndioDeviceIndex(-1) {}
 };
 
 /// This must be registered with QMetaType::registerComparators for
@@ -278,7 +280,8 @@ inline bool operator==(
         const SoundDeviceId& rhs) {
     return lhs.name == rhs.name
             && lhs.alsaHwDevice == rhs.alsaHwDevice
-            && lhs.portAudioIndex == rhs.portAudioIndex;
+            && lhs.portAudioIndex == rhs.portAudioIndex
+            && lhs.sndioDeviceIndex == rhs.sndioDeviceIndex;
 }
 
 inline bool operator!=(
@@ -300,7 +303,8 @@ inline qhash_seed_t qHash(
         qhash_seed_t seed = 0) {
     return qHash(id.name, seed) ^
             qHash(id.alsaHwDevice, seed) ^
-            qHash(id.portAudioIndex, seed);
+            qHash(id.portAudioIndex, seed) ^
+            qHash(id.sndioDeviceIndex, seed);
 }
 
 inline QDebug operator<<(QDebug dbg, const SoundDeviceId& soundDeviceId) {
